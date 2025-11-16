@@ -113,13 +113,9 @@ class EmbeddingProcessor:
                 embedding = self.get_embedding(text)
                 print(f"  Generated embedding (dimension: {len(embedding)})")
 
-            # Ensure metadata object exists before adding vector
-            if 'metadata' not in data:
-                data['metadata'] = {}
-
-            # Add embedding to the metadata object
-            data['metadata']['vector'] = embedding
-            data['metadata']['_embedding_model'] = self.embedding_model
+            # Add the vector and other generated keys to the top level of the data object
+            data['vector'] = embedding
+            data['_embedding_model'] = self.embedding_model
             data['_source_file'] = json_file.name
 
             # Save to Complete folder

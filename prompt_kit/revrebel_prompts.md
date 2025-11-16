@@ -4,7 +4,7 @@ A structured reference for brand-aligned prompt examples, tone archetypes, and w
 
 
 ## Purpose
-Provide a dataset and tone model for the REVREBEL Custom GPT to generate confident, intelligent, system-oriented creative copy.
+Provide a dataset and tone model for the REVREBEL AI to generate confident, intelligent, system-oriented creative copy.
 
 
 ## Voice Tags

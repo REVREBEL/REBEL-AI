@@ -104,6 +104,9 @@ class ZillizUploader:
         if '_embedding' in entry and 'vector' not in entry:
             entry['vector'] = entry.pop('_embedding')
 
+        # Remove wrapper-specific metadata if present
+        entry.pop('collectionName', None)
+
         # Remove metadata fields that aren't part of your schema
         entry.pop('_embedding_model', None)
         entry.pop('_source_file', None)
@@ -158,7 +161,10 @@ class ZillizUploader:
 
             # Handle both single object and array of objects
             if isinstance(data, dict):
-                entries = [data]
+                if 'data' in data and isinstance(data['data'], list):
+                    entries = data['data']
+                else:
+                    entries = [data]
             elif isinstance(data, list):
                 entries = data
             else:

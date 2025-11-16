@@ -21,6 +21,7 @@ class DataValidator:
         default_collection_name: str = "persona_revrebel",
         data_key: str = "data",
         default_persona_id: str = "revrebel_core",
+        default_persona_version: str = "v2.0",
         default_created_ym: str = "2025-10",
         default_status: str = "active",
         default_author: str = "REVREBEL",
@@ -36,6 +37,7 @@ class DataValidator:
         Args:
             complete_folder: Folder containing JSON files to validate
             default_persona_id: Default persona_id value
+            default_persona_version: Default persona version number value
             default_collection_name: Default collection name for Zilliz
             data_key: The key to hold the records for Zilliz
             default_created_ym: Default created year-month
@@ -51,6 +53,7 @@ class DataValidator:
         self.defaults = {
             'collection_name': default_collection_name,
             'persona_id': default_persona_id,
+            'persona_version': default_persona_version,
             'created_ym': default_created_ym,
             'status': default_status,
             'author': default_author,
@@ -74,6 +77,7 @@ class DataValidator:
             'changes': {
                 'id_to_primary_key': 0,
                 'persona_id_added': 0,
+                'persona_version_added': 0,
                 'created_ym_added': 0,
                 'status_added': 0,
                 'author_added': 0,
@@ -83,9 +87,12 @@ class DataValidator:
                 'version_status_added': 0,
                 'approved_by_added': 0,
                 'version_info_created': 0,
+                'collection_name_added': 0,
                 'data_wrapped': 0,
                 'arrays_fixed': 0,
                 'language_fixed': 0,
+                'language_defaulted': 0,
+                'vector_field_normalized': 0,
                 'fields_moved_to_metadata': 0,
             },
         }
@@ -124,6 +131,13 @@ class DataValidator:
             changed = True
             print(f"    ✓ Added persona_id: {self.defaults['persona_id']}")
 
+        # Check persona_version
+        if 'persona_version' not in record:
+            record['persona_version'] = self.defaults['persona_version']
+            self.stats['changes']['persona_version_added'] += 1
+            changed = True
+            print(f"    ✓ Added persona_version: {self.defaults['persona_version']}")
+
         # Check created_ym
         if 'created_ym' not in record:
             record['created_ym'] = self.defaults['created_ym']
@@ -144,6 +158,13 @@ class DataValidator:
             self.stats['changes']['author_added'] += 1
             changed = True
             print(f"    ✓ Added author: {self.defaults['author']}")
+
+        # Default language to 'en' if missing or empty
+        if 'language' not in record or (isinstance(record['language'], str) and not record['language'].strip()):
+            record['language'] = 'en'
+            self.stats['changes']['language_defaulted'] += 1
+            changed = True
+            print("    ✓ Added language: en")
 
         return changed
 
@@ -239,19 +260,69 @@ class DataValidator:
             print(f"    ! WARNING: Empty vector found for primary_key: {pk}. Please regenerate embeddings manually.")
         return False # This function never changes the file
 
+    def _normalize_array_value(self, value: Any, split_commas: bool = False) -> list:
+        """
+        Coerce scalar or iterable values into a list. When split_commas is True,
+        comma-separated strings are split into individual tokens.
+        """
+        if value is None:
+            return []
+
+        normalized_list = []
+
+        def clean_token(token: str) -> str:
+            cleaned = token.strip()
+            if split_commas and cleaned.lower().startswith('and '):
+                cleaned = cleaned[4:].strip()
+            if split_commas and cleaned.startswith('&'):
+                cleaned = cleaned[1:].strip()
+            return cleaned
+
+        def add_item(item: Any) -> None:
+            if item is None:
+                return
+
+            if isinstance(item, str):
+                if split_commas:
+                    parts = []
+                    for part in item.split(','):
+                        cleaned_part = clean_token(part)
+                        if cleaned_part:
+                            parts.append(cleaned_part)
+                    normalized_list.extend(parts)
+                else:
+                    cleaned = clean_token(item)
+                    if cleaned:
+                        normalized_list.append(cleaned)
+                return
+
+            if isinstance(item, (list, tuple, set)):
+                for sub_item in item:
+                    add_item(sub_item)
+                return
+
+            normalized_list.append(item)
+
+        add_item(value)
+        return normalized_list
+
     def fix_array_fields(self, record: Dict[str, Any]) -> bool:
         """
         Fix fields that should be arrays but are strings.
         """
         changed = False
-        array_fields = ['tone', 'platform', 'channel', 'audience']
-        
+        array_fields = ['tone', 'platform', 'platforms', 'channel', 'audience']
+
         for field in array_fields:
-            if field in record and isinstance(record[field], str):
-                record[field] = [item.strip() for item in record[field].split(',')]
+            if field not in record:
+                continue
+
+            normalized_value = self._normalize_array_value(record[field], split_commas=True)
+            if not isinstance(record[field], list) or record[field] != normalized_value:
+                record[field] = normalized_value
                 self.stats['changes']['arrays_fixed'] += 1
                 changed = True
-                print(f"    ✓ Fixed '{field}': Converted string to array.")
+                print(f"    ✓ Normalized '{field}' to array format.")
 
         return changed
 
@@ -266,6 +337,29 @@ class DataValidator:
                 self.stats['changes']['language_fixed'] += 1
                 changed = True
                 print("    ✓ Fixed language: Changed 'English' to 'en'.")
+        return changed
+
+    def normalize_vector_field(self, record: Dict[str, Any]) -> bool:
+        """
+        Normalize embedding/vector fields so downstream consumers can rely on 'vector'.
+        """
+        changed = False
+
+        if '_embedding' in record:
+            embedding_value = record.pop('_embedding')
+            if 'vector' not in record or not record['vector']:
+                record['vector'] = embedding_value
+            changed = True
+            print("    ✓ Normalized '_embedding' to 'vector'.")
+
+        if 'vector' in record and not isinstance(record['vector'], list):
+            record['vector'] = self._normalize_array_value(record['vector'])
+            changed = True
+            print("    ✓ Coerced 'vector' to list.")
+
+        if changed:
+            self.stats['changes']['vector_field_normalized'] += 1
+
         return changed
 
     def flatten_record(self, record: Dict[str, Any]) -> bool:
@@ -302,7 +396,7 @@ class DataValidator:
         # This is the definitive list of top-level fields for your schema.
         base_schema_keys = {
             'primary_key', 'vector', 'text', 'persona_id', 'persona_version', 'module',
-            'submodule', 'status', 'tone', 'platform', 'channel', 'severity',
+            'submodule', 'status', 'tone', 'platform', 'platforms', 'channel', 'severity',
             'author', 'language', 'created_ym', 'confidence_score', 'weight',
             'use_case', 'audience', 'version_info', '_source_file'
         }
@@ -355,6 +449,7 @@ class DataValidator:
             for record in records:
                 # Run all validation checks on each record
                 file_changed |= self.flatten_record(record) # FLATTEN FIRST
+                file_changed |= self.normalize_vector_field(record)
                 file_changed |= self.validate_primary_key(record)
                 file_changed |= self.ensure_top_level_fields(record)
                 file_changed |= self.ensure_version_info(record)
@@ -420,16 +515,24 @@ class DataValidator:
         else:
             if changes['id_to_primary_key'] > 0:
                 print(f"  • Renamed 'id' to 'primary_key': {changes['id_to_primary_key']} times")
+            if changes['collection_name_added'] > 0:
+                print(f"  • Added collectionName wrapper: {changes['collection_name_added']} times")
             if changes['data_wrapped'] > 0:
                 print(f"  • Wrapped records under 'data' key: {changes['data_wrapped']} times")
             if changes['arrays_fixed'] > 0:
                 print(f"  • Converted string fields to arrays: {changes['arrays_fixed']} times")
             if changes['language_fixed'] > 0:
                 print(f"  • Fixed 'language' field to 'en': {changes['language_fixed']} times")
+            if changes['language_defaulted'] > 0:
+                print(f"  • Defaulted missing language to 'en': {changes['language_defaulted']} times")
+            if changes['vector_field_normalized'] > 0:
+                print(f"  • Normalized embeddings to 'vector': {changes['vector_field_normalized']} times")
             if changes['fields_moved_to_metadata'] > 0:
                 print(f"  • Moved non-schema fields to metadata object: {changes['fields_moved_to_metadata']} times")
             if changes['persona_id_added'] > 0:
                 print(f"  • Added persona_id: {changes['persona_id_added']} times")
+            if changes['persona_version_added'] > 0:
+                print(f"  • Added persona_version: {changes['persona_version_added']} times")
             if changes['created_ym_added'] > 0:
                 print(f"  • Added created_ym: {changes['created_ym_added']} times")
             if changes['status_added'] > 0:
@@ -461,6 +564,7 @@ def main():
         data_key="data",
         complete_folder="Complete",
         default_persona_id="revrebel_core",
+        default_persona_version="v2.0",
         default_created_ym="2025-10",
         default_status="active",
         default_author="REVREBEL",

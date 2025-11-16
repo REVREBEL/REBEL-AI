@@ -1,0 +1,757 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "REVREBEL Zilliz Cloud Vector Database",
+    "version": "2.0.0",
+    "description": "Vector database operations for storing embeddings, logging discoveries, and enabling semantic search across REVREBEL brand knowledge. Supports insert, upsert, query, search, and delete operations across all collections."
+  },
+  "servers": [
+    {
+      "url": "https://{cluster_endpoint}",
+      "description": "Zilliz Cloud cluster endpoint",
+      "variables": {
+        "cluster_endpoint": {
+          "default": "in03-YOUR_CLUSTER.api.gcp-us-west1.zillizcloud.com",
+          "description": "Your Zilliz Cloud cluster endpoint (replace with actual endpoint)"
+        }
+      }
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "apiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Authorization",
+        "description": "Zilliz Cloud API token. Format: 'Bearer YOUR_API_TOKEN'"
+      }
+    },
+    "schemas": {
+      "InsertRequest": {
+        "type": "object",
+        "required": [
+          "collectionName",
+          "data"
+        ],
+        "properties": {
+          "collectionName": {
+            "type": "string",
+            "enum": [
+              "persona_revrebel",
+              "prod_asset_embeddings",
+              "prod_doc_search",
+              "prod_recommendations"
+            ],
+            "description": "Target collection name"
+          },
+          "data": {
+            "type": "array",
+            "description": "Array of entities to insert. Each entity must match the collection schema.",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "UpsertRequest": {
+        "type": "object",
+        "required": [
+          "collectionName",
+          "data"
+        ],
+        "properties": {
+          "collectionName": {
+            "type": "string",
+            "enum": [
+              "persona_revrebel",
+              "prod_asset_embeddings",
+              "prod_doc_search",
+              "prod_recommendations"
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "SearchRequest": {
+        "type": "object",
+        "required": [
+          "collectionName",
+          "data"
+        ],
+        "properties": {
+          "collectionName": {
+            "type": "string",
+            "enum": [
+              "persona_revrebel",
+              "prod_asset_embeddings",
+              "prod_doc_search",
+              "prod_recommendations"
+            ]
+          },
+          "data": {
+            "type": "array",
+            "description": "Query vectors for similarity search",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          "annsField": {
+            "type": "string",
+            "default": "vector",
+            "description": "Vector field name to search"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 10,
+            "minimum": 1,
+            "maximum": 16384,
+            "description": "Number of results to return"
+          },
+          "metricType": {
+            "type": "string",
+            "enum": [
+              "COSINE",
+              "L2",
+              "IP"
+            ],
+            "default": "COSINE",
+            "description": "Distance metric for similarity"
+          },
+          "outputFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Fields to return in results"
+          },
+          "filter": {
+            "type": "string",
+            "description": "Boolean expression for metadata filtering (e.g., 'status == \"active\" && module == \"Brand Core\"')"
+          },
+          "searchParams": {
+            "type": "object",
+            "properties": {
+              "ef": {
+                "type": "integer",
+                "default": 128,
+                "description": "HNSW search parameter (higher = better recall, slower)"
+              }
+            }
+          }
+        }
+      },
+      "QueryRequest": {
+        "type": "object",
+        "required": [
+          "collectionName"
+        ],
+        "properties": {
+          "collectionName": {
+            "type": "string",
+            "enum": [
+              "persona_revrebel",
+              "prod_asset_embeddings",
+              "prod_doc_search",
+              "prod_recommendations"
+            ]
+          },
+          "filter": {
+            "type": "string",
+            "description": "Boolean expression for filtering (e.g., 'primary_key in [\"key1\", \"key2\"]')"
+          },
+          "outputFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Fields to return"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 100,
+            "minimum": 1,
+            "maximum": 16384
+          },
+          "offset": {
+            "type": "integer",
+            "default": 0,
+            "description": "Pagination offset"
+          }
+        }
+      },
+      "DeleteRequest": {
+        "type": "object",
+        "required": [
+          "collectionName",
+          "filter"
+        ],
+        "properties": {
+          "collectionName": {
+            "type": "string",
+            "enum": [
+              "persona_revrebel",
+              "prod_asset_embeddings",
+              "prod_doc_search",
+              "prod_recommendations"
+            ]
+          },
+          "filter": {
+            "type": "string",
+            "description": "Boolean expression to match entities to delete (e.g., 'primary_key == \"key_to_delete\"')"
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "apiKey": []
+    }
+  ],
+  "paths": {
+    "/v1/vector/insert": {
+      "post": {
+        "operationId": "insertVectors",
+        "summary": "Insert new vectors (Skill 1: Log Discoveries)",
+        "description": "Insert new entities into a collection. Use this to log new discoveries, insights, conversation highlights, or any knowledge you want to preserve. Each entity must have a unique primary_key and a vector embedding. Perfect for creating a growing knowledge base of our work together.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InsertRequest"
+              },
+              "examples": {
+                "logDiscovery": {
+                  "summary": "Log a discovery from conversation",
+                  "value": {
+                    "collectionName": "prod_doc_search",
+                    "data": [
+                      {
+                        "primary_key": "discovery_2025-10-28_oauth_flow",
+                        "vector": [0.123, 0.456, "...(1536 dimensions)"],
+                        "domain": "strategy",
+                        "program": "authentication",
+                        "artifact_type": "discovery",
+                        "created_ym": "2025-10",
+                        "dynamic_field": {
+                          "discovery_date": "2025-10-28",
+                          "topic": "OAuth 2.0 vs Service Account auth",
+                          "key_insight": "Custom GPTs require OAuth flow, not direct service account access",
+                          "conversation_context": "Discussing Drive integration architecture",
+                          "related_links": ["https://docs.google.com/oauth"],
+                          "tags": ["auth", "oauth", "custom-gpt", "architecture"]
+                        }
+                      }
+                    ]
+                  }
+                },
+                "logBrandAsset": {
+                  "summary": "Log a new brand asset",
+                  "value": {
+                    "collectionName": "prod_asset_embeddings",
+                    "data": [
+                      {
+                        "primary_key": "revrebel_logo_primary_2025-10",
+                        "vector": [0.789, 0.234, "...(512 dimensions CLIP)"],
+                        "domain": "design",
+                        "asset_type": "logo",
+                        "format": "png",
+                        "visual_tags": ["geometric", "bold", "tech"],
+                        "color_palette": ["#163666", "#047C97", "#FFFFFF"],
+                        "style_era": ["modern", "tech"],
+                        "variant": "primary",
+                        "approval_status": "approved",
+                        "last_updated": "2025-10-28",
+                        "created_ym": "2025-10",
+                        "dynamic_field": {
+                          "drive_file_id": "abc123xyz789",
+                          "drive_web_view_link": "https://drive.google.com/file/d/abc123/view",
+                          "created_context": "Final approved version from October brand refresh"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "logConversationInsight": {
+                  "summary": "Log key insight from our conversation",
+                  "value": {
+                    "collectionName": "prod_recommendations",
+                    "data": [
+                      {
+                        "primary_key": "insight_2025-10-28_vector_sync_pattern",
+                        "vector": [0.345, 0.678, "...(1536 dimensions)"],
+                        "persona_id": "revrebel_core",
+                        "persona_version": "v2.0",
+                        "module": "Technical Architecture",
+                        "submodule": "Vector Database Sync",
+                        "status": "active",
+                        "use_case": "drive_vector_integration",
+                        "author": "REVREBEL",
+                        "language": "en",
+                        "created_ym": "2025-10",
+                        "confidence_score": 0.95,
+                        "weight": 0.9,
+                        "dynamic_field": {
+                          "insight": "Always write vector_db_id back to Drive appProperties for bidirectional sync",
+                          "context": "Discussing Drive-Zilliz integration patterns",
+                          "implementation_notes": "Use updateFileMetadata after vector insert",
+                          "related_apis": ["Drive API", "Zilliz API"],
+                          "conversation_date": "2025-10-28"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Entities inserted successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "insertCount": {
+                          "type": "integer"
+                        },
+                        "insertIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vector/upsert": {
+      "post": {
+        "operationId": "upsertVectors",
+        "summary": "Upsert vectors (Skill 2: Update Discoveries)",
+        "description": "Insert or update entities. If primary_key exists, updates the entity; otherwise inserts new. Use this to refine discoveries, update insights as they evolve, or correct previous entries. Perfect for iterative knowledge building.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertRequest"
+              },
+              "examples": {
+                "updateDiscovery": {
+                  "summary": "Update an existing discovery with new information",
+                  "value": {
+                    "collectionName": "prod_doc_search",
+                    "data": [
+                      {
+                        "primary_key": "discovery_2025-10-28_oauth_flow",
+                        "vector": [0.123, 0.456, "...(1536 dimensions - updated)"],
+                        "domain": "strategy",
+                        "program": "authentication",
+                        "artifact_type": "discovery",
+                        "created_ym": "2025-10",
+                        "dynamic_field": {
+                          "discovery_date": "2025-10-28",
+                          "topic": "OAuth 2.0 vs Service Account auth",
+                          "key_insight": "Custom GPTs require OAuth flow. Service accounts need proxy servers like Cloudflare Workers or Pipedream.",
+                          "conversation_context": "Discussing Drive integration architecture",
+                          "related_links": ["https://docs.google.com/oauth", "https://pipedream.com"],
+                          "tags": ["auth", "oauth", "custom-gpt", "architecture", "proxy"],
+                          "last_updated": "2025-10-28T16:00:00Z",
+                          "update_reason": "Added proxy server options after further discussion"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "refineInsight": {
+                  "summary": "Refine a recommendation based on new learnings",
+                  "value": {
+                    "collectionName": "prod_recommendations",
+                    "data": [
+                      {
+                        "primary_key": "insight_2025-10-28_vector_sync_pattern",
+                        "vector": [0.345, 0.678, "...(updated embedding)"],
+                        "persona_id": "revrebel_core",
+                        "persona_version": "v2.1",
+                        "module": "Technical Architecture",
+                        "submodule": "Vector Database Sync",
+                        "status": "active",
+                        "use_case": "drive_vector_integration",
+                        "confidence_score": 0.98,
+                        "weight": 0.95,
+                        "dynamic_field": {
+                          "insight": "Bidirectional sync: Drive appProperties ↔ Zilliz dynamic_field. Always include timestamps and sync_status.",
+                          "implementation_pattern": "1. Insert vector 2. Get vector_id 3. Update Drive 4. Monitor changes with listChanges 5. Re-sync on modifications",
+                          "best_practices": [
+                            "Use appProperties for private metadata",
+                            "Use properties for public/searchable data",
+                            "Include last_synced timestamp",
+                            "Set sync_status flag"
+                          ],
+                          "version_notes": "Updated to v2.1 with monitoring workflow",
+                          "last_refined": "2025-10-28T17:00:00Z"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Entities upserted successfully"
+          }
+        }
+      }
+    },
+    "/v1/vector/search": {
+      "post": {
+        "operationId": "searchVectors",
+        "summary": "Search by vector similarity (Skill 3: Find Related)",
+        "description": "Semantic search using vector similarity. Finds the most similar entities to your query vector. Use this to find related discoveries, similar assets, or contextually relevant knowledge. Perfect for 'remember when we discussed...' or 'find similar to...' queries.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchRequest"
+              },
+              "examples": {
+                "findRelatedDiscoveries": {
+                  "summary": "Find discoveries related to authentication",
+                  "value": {
+                    "collectionName": "prod_doc_search",
+                    "data": [
+                      [0.123, 0.456, "...(1536 dimensions - query vector)"]
+                    ],
+                    "annsField": "vector",
+                    "limit": 5,
+                    "metricType": "COSINE",
+                    "outputFields": [
+                      "primary_key",
+                      "domain",
+                      "program",
+                      "artifact_type",
+                      "created_ym",
+                      "dynamic_field"
+                    ],
+                    "filter": "domain == \"strategy\" && artifact_type == \"discovery\"",
+                    "searchParams": {
+                      "ef": 128
+                    }
+                  }
+                },
+                "findSimilarAssets": {
+                  "summary": "Find visually similar assets to a logo",
+                  "value": {
+                    "collectionName": "prod_asset_embeddings",
+                    "data": [
+                      [0.789, 0.234, "...(512 dimensions CLIP)"]
+                    ],
+                    "annsField": "vector",
+                    "limit": 10,
+                    "metricType": "COSINE",
+                    "outputFields": [
+                      "primary_key",
+                      "asset_type",
+                      "variant",
+                      "visual_tags",
+                      "color_palette",
+                      "approval_status",
+                      "dynamic_field"
+                    ],
+                    "filter": "asset_type == \"logo\" && approval_status == \"approved\""
+                  }
+                },
+                "recallConversation": {
+                  "summary": "Recall similar conversations or insights",
+                  "value": {
+                    "collectionName": "prod_recommendations",
+                    "data": [
+                      [0.345, 0.678, "...(1536 dimensions)"]
+                    ],
+                    "annsField": "vector",
+                    "limit": 3,
+                    "metricType": "COSINE",
+                    "outputFields": [
+                      "primary_key",
+                      "module",
+                      "submodule",
+                      "use_case",
+                      "confidence_score",
+                      "dynamic_field"
+                    ],
+                    "filter": "status == \"active\" && module == \"Technical Architecture\""
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Search results with similarity scores",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "distance": {
+                            "type": "number",
+                            "description": "Similarity score (lower is more similar for L2, higher for COSINE/IP)"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vector/query": {
+      "post": {
+        "operationId": "queryVectors",
+        "summary": "Query by metadata (Skill 4: Filter & Retrieve)",
+        "description": "Query entities using metadata filters without vector similarity. Use this for structured queries like 'all discoveries from October', 'all approved logos', or 'all active brand voice guidelines'. Perfect for browsing and filtering knowledge by attributes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueryRequest"
+              },
+              "examples": {
+                "getAllRecentDiscoveries": {
+                  "summary": "Get all discoveries from this month",
+                  "value": {
+                    "collectionName": "prod_doc_search",
+                    "filter": "created_ym == \"2025-10\" && artifact_type == \"discovery\"",
+                    "outputFields": [
+                      "primary_key",
+                      "domain",
+                      "program",
+                      "artifact_type",
+                      "created_ym",
+                      "dynamic_field"
+                    ],
+                    "limit": 50,
+                    "offset": 0
+                  }
+                },
+                "getActiveBrandGuidelines": {
+                  "summary": "Get all active brand voice guidelines",
+                  "value": {
+                    "collectionName": "persona_revrebel",
+                    "filter": "status == \"active\" && module == \"Brand Voice & Style\"",
+                    "outputFields": [
+                      "primary_key",
+                      "module",
+                      "submodule",
+                      "tone",
+                      "use_case",
+                      "audience",
+                      "channel",
+                      "dynamic_field"
+                    ],
+                    "limit": 100
+                  }
+                },
+                "getApprovedAssets": {
+                  "summary": "Get all approved logos",
+                  "value": {
+                    "collectionName": "prod_asset_embeddings",
+                    "filter": "asset_type == \"logo\" && approval_status == \"approved\"",
+                    "outputFields": [
+                      "primary_key",
+                      "asset_type",
+                      "variant",
+                      "visual_tags",
+                      "color_palette",
+                      "dynamic_field"
+                    ],
+                    "limit": 50
+                  }
+                },
+                "getByPrimaryKeys": {
+                  "summary": "Get specific entities by primary key",
+                  "value": {
+                    "collectionName": "prod_doc_search",
+                    "filter": "primary_key in [\"discovery_2025-10-28_oauth_flow\", \"discovery_2025-10-27_vector_schema\"]",
+                    "outputFields": ["*"]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Query results"
+          }
+        }
+      }
+    },
+    "/v1/vector/delete": {
+      "post": {
+        "operationId": "deleteVectors",
+        "summary": "Delete vectors (Skill 5: Remove Outdated)",
+        "description": "Delete entities matching a filter expression. Use this to remove outdated discoveries, deprecated assets, or superseded insights. Always use specific filters to avoid accidental deletion of important knowledge.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteRequest"
+              },
+              "examples": {
+                "deleteSingleEntity": {
+                  "summary": "Delete a specific discovery",
+                  "value": {
+                    "collectionName": "prod_doc_search",
+                    "filter": "primary_key == \"discovery_2025-10-01_obsolete_approach\""
+                  }
+                },
+                "deleteDeprecated": {
+                  "summary": "Delete all deprecated brand guidelines",
+                  "value": {
+                    "collectionName": "persona_revrebel",
+                    "filter": "status == \"deprecated\" && created_ym < \"2025-01\""
+                  }
+                },
+                "deleteOutdatedAssets": {
+                  "summary": "Delete draft assets older than 6 months",
+                  "value": {
+                    "collectionName": "prod_asset_embeddings",
+                    "filter": "approval_status == \"draft\" && created_ym < \"2025-04\""
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Entities deleted successfully"
+          }
+        }
+      }
+    },
+    "/v1/vector/collections/describe": {
+      "get": {
+        "operationId": "describeCollection",
+        "summary": "Get collection schema (Skill 6: Understand Structure)",
+        "description": "Retrieve detailed schema information for a collection including field types, dimensions, and index configuration. Use this to understand what fields are available before inserting or querying.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "collectionName",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "persona_revrebel",
+                "prod_asset_embeddings",
+                "prod_doc_search",
+                "prod_recommendations"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Collection schema details"
+          }
+        }
+      }
+    },
+    "/v1/vector/collections/stats": {
+      "get": {
+        "operationId": "getCollectionStats",
+        "summary": "Get collection statistics",
+        "description": "Retrieve statistics about a collection including entity count, index status, and memory usage. Use this to monitor collection health and understand how much knowledge has been accumulated.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "collectionName",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "persona_revrebel",
+                "prod_asset_embeddings",
+                "prod_doc_search",
+                "prod_recommendations"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Collection statistics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "rowCount": {
+                          "type": "integer",
+                          "description": "Total number of entities in collection"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

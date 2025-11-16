@@ -1,0 +1,596 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "REVREBEL Google Drive Actions",
+    "version": "2.0.0",
+    "description": "Upload/organize in Drive, get shareable URLs, search/read metadata, monitor activity, and sync with vector database using OAuth 2.0."
+  },
+  "servers": [
+    {
+      "url": "https://www.googleapis.com"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "oauth2": {
+        "type": "oauth2",
+        "flows": {
+          "authorizationCode": {
+            "authorizationUrl": "https://accounts.google.com/o/oauth2/v2/auth",
+            "tokenUrl": "https://oauth2.googleapis.com/token",
+            "scopes": {
+              "https://www.googleapis.com/auth/drive": "Full access to Google Drive files and folders",
+              "https://www.googleapis.com/auth/drive.file": "Manage files created by this app",
+              "https://www.googleapis.com/auth/drive.metadata.readonly": "View metadata for all Drive files",
+              "https://www.googleapis.com/auth/drive.activity.readonly": "View activity history for all Drive files"
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "oauth2": [
+        "https://www.googleapis.com/auth/drive",
+        "https://www.googleapis.com/auth/drive.activity.readonly"
+      ]
+    }
+  ],
+  "paths": {
+    "/drive/v3/files": {
+      "post": {
+        "operationId": "createFolder",
+        "summary": "Create a folder (Skill 1: Organize)",
+        "description": "Creates a folder in Google Drive for systematic organization. Nest folders by providing parent folder ID(s). Use this to organize assets by date, type, or project.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "supportsAllDrives",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "mimeType"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "Folder name (e.g., 'REVREBEL Assets / 2025-10')"
+                  },
+                  "mimeType": {
+                    "type": "string",
+                    "enum": [
+                      "application/vnd.google-apps.folder"
+                    ]
+                  },
+                  "parents": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Parent folder ID(s) to nest this folder"
+                  },
+                  "properties": {
+                    "type": "object",
+                    "description": "Custom metadata for categorization"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Folder created successfully"
+          }
+        }
+      },
+      "get": {
+        "operationId": "searchFiles",
+        "summary": "Search files and read metadata (Skill 3: Search & Read)",
+        "description": "Search across all accessible drives. Returns comprehensive metadata including labels, properties, URLs, and categorization data. Use for discovering resources and building vector DB context.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Drive search query. Examples: 'name contains \"logo\"', 'mimeType contains \"image/\"', 'modifiedTime > \"2025-10-01\"'"
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "maximum": 100
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageToken",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "corpora",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "user",
+                "drive",
+                "allDrives"
+              ],
+              "default": "allDrives"
+            }
+          },
+          {
+            "in": "query",
+            "name": "includeItemsFromAllDrives",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          {
+            "in": "query",
+            "name": "supportsAllDrives",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string",
+              "default": "files(id,name,mimeType,parents,owners,iconLink,thumbnailLink,createdTime,modifiedTime,webViewLink,webContentLink,properties,appProperties,labelInfo,description,fileExtension,size),nextPageToken"
+            }
+          },
+          {
+            "in": "query",
+            "name": "orderBy",
+            "schema": {
+              "type": "string"
+            },
+            "example": "modifiedTime desc"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Search results with full metadata"
+          }
+        }
+      }
+    },
+    "/upload/drive/v3/files": {
+      "post": {
+        "operationId": "uploadFile",
+        "summary": "Upload a file (Skill 1: Upload & Save)",
+        "description": "Uploads binary content with metadata to Drive. Use multipart upload for files with content.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "uploadType",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "multipart"
+              ],
+              "default": "multipart"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "supportsAllDrives",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/related": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "metadata",
+                  "file"
+                ],
+                "properties": {
+                  "metadata": {
+                    "type": "string",
+                    "description": "JSON string: {\"name\":\"logo.png\",\"parents\":[\"folderId\"],\"mimeType\":\"image/png\"}"
+                  },
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "File uploaded successfully"
+          }
+        }
+      }
+    },
+    "/drive/v3/files/{fileId}": {
+      "get": {
+        "operationId": "getFile",
+        "summary": "Get file URLs and metadata (Skill 2: Get URLs)",
+        "description": "Returns webViewLink, webContentLink, and complete metadata for a specific file.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fileId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string",
+              "default": "id,name,mimeType,webViewLink,webContentLink,iconLink,thumbnailLink,parents,labelInfo,properties,appProperties,createdTime,modifiedTime,size,description"
+            }
+          },
+          {
+            "in": "query",
+            "name": "supportsAllDrives",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "File metadata with all URLs"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateFileMetadata",
+        "summary": "Update file metadata and properties (Skill 2: Write Vector IDs Back)",
+        "description": "Updates file metadata, custom properties, and appProperties. Use this to write vector DB IDs back to Drive files.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fileId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "supportsAllDrives",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "properties": {
+                    "type": "object"
+                  },
+                  "appProperties": {
+                    "type": "object",
+                    "description": "Private properties for vector DB sync"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Metadata updated successfully"
+          }
+        }
+      }
+    },
+    "/drive/v3/files/{fileId}/permissions": {
+      "post": {
+        "operationId": "makePublicLink",
+        "summary": "Create share permission (Skill 2: Make URLs Public)",
+        "description": "Sets public read permission so webViewLink/webContentLink work externally.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fileId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "supportsAllDrives",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "role",
+                  "type"
+                ],
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "reader",
+                      "commenter",
+                      "writer"
+                    ],
+                    "default": "reader"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "anyone",
+                      "user",
+                      "group",
+                      "domain"
+                    ]
+                  },
+                  "allowFileDiscovery": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Permission created"
+          }
+        }
+      },
+      "get": {
+        "operationId": "listPermissions",
+        "summary": "List file permissions",
+        "description": "Get all permissions for a file to verify sharing status.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fileId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "supportsAllDrives",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of permissions"
+          }
+        }
+      }
+    },
+    "/drive/v3/changes": {
+      "get": {
+        "operationId": "listChanges",
+        "summary": "Monitor file changes (Skill 4: Activity Monitoring)",
+        "description": "Lists changes to files and folders since a specific point in time. Essential for keeping vector DB in sync.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "pageToken",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "type": "integer",
+              "default": 100,
+              "maximum": 1000
+            }
+          },
+          {
+            "in": "query",
+            "name": "includeItemsFromAllDrives",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          {
+            "in": "query",
+            "name": "supportsAllDrives",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          {
+            "in": "query",
+            "name": "includeRemoved",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string",
+              "default": "changes(changeType,time,removed,fileId,file(id,name,mimeType,parents,modifiedTime,webViewLink,properties,appProperties)),newStartPageToken,nextPageToken"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of changes with timestamps"
+          }
+        }
+      }
+    },
+    "/drive/v3/changes/startPageToken": {
+      "get": {
+        "operationId": "getStartPageToken",
+        "summary": "Get starting token for monitoring (Skill 4: Initialize Monitoring)",
+        "description": "Returns a token representing the current state of Drive.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "supportsAllDrives",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Start page token for monitoring"
+          }
+        }
+      }
+    },
+    "/drive/v3/files/{fileId}/modifyLabels": {
+      "post": {
+        "operationId": "modifyLabels",
+        "summary": "Add/remove Drive labels (Skill 3: Categorization)",
+        "description": "Modify Drive labels for categorization.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fileId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "labelModifications": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Labels modified successfully"
+          }
+        }
+      }
+    },
+    "/drive/v3/files/{fileId}/listLabels": {
+      "get": {
+        "operationId": "listLabels",
+        "summary": "List labels on a file",
+        "description": "Get all labels applied to a file.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fileId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of labels"
+          }
+        }
+      }
+    },
+    "/drive/v3/about": {
+      "get": {
+        "operationId": "getAbout",
+        "summary": "Get Drive information",
+        "description": "Returns information about the Drive, including storage quota and user info.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string",
+              "default": "user,storageQuota"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Drive information"
+          }
+        }
+      }
+    }
+  }
+}
